@@ -1,0 +1,28 @@
+# Keeps the workflows' pinned actions and the ESLint packages current: one grouped pull request a month for each, for releases that are at
+# least a week old. Python packages are not updated here: the three hash-pinned files are resolved together by
+# scripts/ci/lock_requirements.sh, and Dependabot alerts still watch them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      eslint:
+        patterns: ["*"]
+    commit-message:
+      prefix: "lint"

@@ -23,8 +23,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 import aiohttp
-from demo import WEBSHOP, Demo
 from PIL import Image, ImageDraw, ImageFilter
+
+from demo import WEBSHOP, Demo
 
 POINTS, SCALE = (390, 844), 3  # an iPhone's screen in points, and pixels per point
 SHOT_WIDTH = 600               # each screen in the composed picture, in pixels

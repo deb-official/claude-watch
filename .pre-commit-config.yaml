@@ -1,0 +1,64 @@
+# Run on each commit after `pre-commit install`, and by CI on every file. Every hook runs a tool from requirements.dev.txt or, for ESLint,
+# from package-lock.json (`npm ci`), so pre-commit itself downloads nothing. actionlint is a single binary: CI downloads release 1.7.12 and
+# checks its sha256; on a Mac, `brew install actionlint`.
+minimum_pre_commit_version: "4.0.0"
+repos:
+  - repo: local
+    hooks:
+      - id: hygiene
+        name: no private state, secrets, tailnet names or machine paths
+        entry: python scripts/ci/check_hygiene.py
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: ruff
+        name: ruff (Python lint)
+        entry: ruff check --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: eslint
+        name: ESLint (JavaScript lint)
+        entry: npx --no-install eslint --max-warnings=0
+        language: system
+        files: \.(js|mjs)$
+        require_serial: true
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        files: \.sh$
+      - id: actionlint
+        name: actionlint (workflow syntax and their shell steps)
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: zizmor
+        name: zizmor (workflow security)
+        entry: zizmor --no-progress
+        language: system
+        files: ^\.github/(workflows/.*\.ya?ml|dependabot\.ya?ml)$
+      - id: check-json
+        name: JSON parses
+        entry: check-json
+        language: system
+        types: [json]
+      - id: check-yaml
+        name: YAML parses
+        entry: check-yaml
+        language: system
+        types: [yaml]
+      - id: check-toml
+        name: TOML parses
+        entry: check-toml
+        language: system
+        types: [toml]
+      - id: check-merge-conflict
+        name: no merge-conflict markers
+        entry: check-merge-conflict
+        language: system
+        types: [text]
+      - id: check-case-conflict
+        name: no file names that differ only in case
+        entry: check-case-conflict
+        language: system

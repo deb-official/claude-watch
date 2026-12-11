@@ -1,5 +1,5 @@
 #!/bin/sh
-# Claude Watch control.  ./ctl.sh install | restart | status | logs | phone | pair | control [on|off] | unpair | uninstall
+# Claude Watch control.  ./ctl.sh install | hooks | restart | status | logs | phone | pair | control [on|off] | unpair | uninstall
 DIR="$(cd "$(dirname "$0")" && pwd)"
 LABEL=local.claude-watch
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -12,6 +12,10 @@ case "$1" in
     sed "s#__DIR__#$DIR#g" "$DIR/launchd.plist" > "$PLIST"
     launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null
     launchctl bootstrap "$DOMAIN" "$PLIST" && echo "Service installed and started. It starts again at every login."
+    ;;
+  hooks)
+    # Add Claude Watch's hooks and status line to ~/.claude/settings.json (it keeps a copy of the old file; safe to run again).
+    "$DIR/.venv/bin/python" "$DIR/scripts/claude_settings.py" add
     ;;
   restart)
     launchctl kickstart -k "$DOMAIN/$LABEL" && echo "Restarted."
@@ -85,9 +89,11 @@ PY
   uninstall)
     launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null; rm -f "$PLIST"
     "$TS" serve --https=443 off 2>/dev/null
-    echo "Service removed. To finish, delete the \"hooks\" block (claude-watch/hook.sh, decide.sh and wake.sh) and the \"statusLine\" block (claude-watch/statusline.sh) from ~/.claude/settings.json."
+    echo "Service removed."
+    PY=/usr/bin/python3; [ -x "$DIR/.venv/bin/python" ] && PY="$DIR/.venv/bin/python"
+    "$PY" "$DIR/scripts/claude_settings.py" remove
     ;;
   *)
-    echo "usage: $0 install | restart | status | logs | phone | pair | control [on|off] | unpair | uninstall"; exit 1
+    echo "usage: $0 install | hooks | restart | status | logs | phone | pair | control [on|off] | unpair | uninstall"; exit 1
     ;;
 esac

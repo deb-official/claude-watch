@@ -1,0 +1,17 @@
+{
+  "name": "claude-watch-lint",
+  "private": true,
+  "description": "Lint tooling for Claude Watch's phone app. The app itself has no build step and no JavaScript dependencies.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "globals": "17.15.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,144 @@
+# On every push to main, every pull request, weekly (so that a moved download or a broken pin shows up without a commit) and on demand:
+#
+#   Checks   hygiene, lint (ruff, ESLint, shellcheck), the workflows themselves (actionlint, zizmor), and that JSON, YAML and TOML parse
+#   Tests    the test suite on macOS with Python 3.11 to 3.14, with coverage; then the demo: the real server, run against made-up sessions
+#
+# Actions are pinned to commit SHAs (Dependabot updates them). Python packages come from hash-pinned files, wheels only, and ESLint from
+# package-lock.json. The token can only read.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_COLOR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PIP_NO_INPUT: "1"
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.dev.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install the checkers (hash-pinned, wheels only; ESLint from package-lock.json)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements.dev.txt
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install actionlint (the release binary, checked by sha256)
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $archive" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" actionlint
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Run every check on every file
+        env:
+          ZIZMOR_GITHUB_TOKEN: ${{ github.token }} # for zizmor's online audits; it can only read this repository
+        run: pre-commit run --all-files --show-diff-on-failure --color always
+
+  tests:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements.test.txt
+
+      - name: Install the locked environment (hash-pinned, wheels only)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r requirements.lock.txt -r requirements.test.txt
+          python -m pip check
+
+      - name: Run the tests
+        run: >-
+          python -m pytest
+          --junitxml=reports/junit.xml
+          --cov --cov-report=term --cov-report=xml:reports/coverage.xml
+
+      - name: Run the demo and check what it serves
+        run: python scripts/demo.py --port 0 --check
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: python scripts/ci/junit_summary.py reports/junit.xml reports/coverage.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-python-${{ matrix.python }}
+          path: reports/
+          retention-days: 30
+          if-no-files-found: warn
+
+  # the one check that main requires: it passes only if every job above passed
+  ci-passed:
+    name: CI passed
+    if: ${{ always() }}
+    needs: [checks, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

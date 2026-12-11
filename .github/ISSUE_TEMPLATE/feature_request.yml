@@ -1,0 +1,16 @@
+name: Idea or question
+description: Suggest a change, or ask how something works
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: What you're trying to do from the phone, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could Claude Watch help?
+      description: Optional. Keep in mind that everything the phone can do is checked by the Mac first (see SECURITY.md).

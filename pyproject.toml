@@ -1,0 +1,80 @@
+# Claude Watch runs from its own folder (see the README); it is not a package to install. This file
+# describes it and configures the checkers and the tests.
+[project]
+name = "claude-watch"
+version = "1.0.0"
+description = "See and answer the Claude Code sessions on your Mac from your iPhone"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Debjyoti Saha Roy" }]
+requires-python = ">=3.11"
+# What the server imports; requirements.lock.txt pins these and everything they need, with hashes.
+dependencies = ["cryptography>=47", "py-vapid>=1.9", "pywebpush>=2.0", "webauthn>=3.0"]
+classifiers = [
+    "Environment :: MacOS X",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development",
+    "Private :: Do Not Upload",
+]
+
+[project.urls]
+Repository = "https://github.com/deb-official/claude-watch"
+Changelog = "https://github.com/deb-official/claude-watch/blob/main/CHANGELOG.md"
+
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = [".", "scripts"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error", "ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+# the app's modules and the settings helper; the demo, screenshots, icons and CI scripts are tools, run outside the tests
+omit = [".venv/*", "tests/*", "scripts/ci/*", "scripts/demo.py", "scripts/screenshots.py", "scripts/make_icons.py"]
+
+[tool.coverage.report]
+precision = 1
+skip_empty = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 130
+extend-exclude = ["data", "refresher"]
+src = [".", "scripts"] # the app's modules, and the scripts the tests import
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "UP", "SIM", "S", "PT", "RUF", "PLE", "PERF"]
+ignore = [
+    "E731",   # small helpers are named lambdas on purpose
+    "S603",   # subprocesses run fixed programs with argument lists, never through a shell
+    "S110",   # reading Claude Code's files is best effort: a failure means there is nothing to show
+    "S112",
+    "SIM105", # try/except/pass reads as plainly as contextlib.suppress
+    "RUF001", # … ’ and · in text meant for people
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [
+    "E501",   # transcript and hook-event fixtures are kept on one line each
+    "S101",   # tests assert
+    "S108",   # and use made-up /tmp paths as data
+    "PT018",  # two short facts about the same thing may share an assert
+]
+"tests/test_server.py" = [
+    "PT017",  # runs without pytest too (python tests/test_server.py), so no pytest.raises
+]
+"scripts/ci/*" = [
+    "S607",   # runs git from the PATH, like a developer would
+    "S314",   # parses the reports the CI job itself just wrote
+]

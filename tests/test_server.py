@@ -351,7 +351,7 @@ def test_web_push_roundtrip():
         def log_message(self, *a):
             pass
 
-    srv = http.server.HTTPServer(("127.0.0.1", 0), Catch)
+    srv = cw.Server(("127.0.0.1", 0), Catch)  # binds without a slow reverse DNS lookup, like the app's own servers
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     sub = {"endpoint": f"http://127.0.0.1:{srv.server_address[1]}/push/abc",
            "keys": {"p256dh": b64u(phone_pub), "auth": b64u(auth)}}

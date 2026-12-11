@@ -1,0 +1,22 @@
+# Claude Watch's own state, made at run time: the VAPID key, passkeys, push subscriptions, logs and
+# cached PDF pages. It never leaves this Mac.
+/data/
+# Where server.py briefly starts Claude Code to refresh the /usage reading
+/refresher/
+
+# Environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+/reports/
+node_modules/
+
+# Private files of a maintainer's clone
+CLAUDE.local.md
+.claude/
+.DS_Store

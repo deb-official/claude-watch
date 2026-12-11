@@ -22,9 +22,10 @@ case "$1" in
     ;;
   status)
     launchctl print "$DOMAIN/$LABEL" 2>/dev/null | grep -E "^\s+(state|pid) =" || echo "Service not loaded."
-    /usr/bin/curl -s -m 2 http://127.0.0.1:8787/api/state | /usr/bin/python3 -c '
-import json, sys
-d = json.load(sys.stdin)
+    /usr/bin/python3 -c '
+import json, urllib.request
+local = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+d = json.load(local.open("http://127.0.0.1:8787/api/state", timeout=2))
 print(len(d["sessions"]), "sessions,", d["needs_you"], "need you,", d["subscribers"], "phone(s) signed up for pushes")
 for r in d["sessions"]:
     print("  %-9s %-28s %s" % (r["state"], r["name"][:28], r["detail"][:70]))' 2>/dev/null || echo "Server not answering on 127.0.0.1:8787."
@@ -43,10 +44,11 @@ for r in d["sessions"]:
     RP=$("$TS" status --json 2>/dev/null | /usr/bin/python3 -c 'import json, sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null)
     [ -n "$RP" ] || { echo "Couldn't read this Mac's Tailscale name. Is Tailscale running and signed in?"; exit 1; }
     (cd "$DIR" && .venv/bin/python -c 'import sys, control; control.rp_id() == sys.argv[1] or control.update_config(rp_id=sys.argv[1])' "$RP") || exit 1
-    /usr/bin/curl -s -m 3 -X POST http://127.0.0.1:8788/pair | /usr/bin/python3 -c '
-import json, sys
+    /usr/bin/python3 -c '
+import json, sys, urllib.request
+local = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
 try:
-    d = json.load(sys.stdin)
+    d = json.load(local.open(urllib.request.Request("http://127.0.0.1:8788/pair", data=b"{}", method="POST"), timeout=3))
 except Exception:
     sys.exit("Server not answering on 127.0.0.1:8788. Try ./ctl.sh restart.")
 print("Pairing code:  %s   (works once, for %d minutes)" % (d["code"], d["minutes"]))

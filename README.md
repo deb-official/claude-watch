@@ -321,7 +321,8 @@ and how to report a problem, are in [SECURITY.md](SECURITY.md).
   HTTPS. The hook port is never exposed.
 - **No DNS rebinding.** Both servers check the `Host` of every request. Only `127.0.0.1` and `localhost` are allowed, plus your
   `*.ts.net` name on the app port. So a web page open on the Mac can't reach them by pointing a name of its own at 127.0.0.1.
-- **No cross-site requests.** Every request that changes something must be JSON and must come from the app's own origin.
+- **No cross-site requests.** Every request that changes something must be JSON and must come from the app's own origin. The hook
+  port refuses web pages altogether.
 - **A strict Content Security Policy.** Only the app's own scripts run. HTML files are shown in a sandbox with scripts off.
   Markdown is rendered without ever parsing HTML.
 - **Answers need a passkey and Face ID.** Each action signs a one-time challenge that expires after 2 minutes, and the Mac checks the

@@ -112,6 +112,30 @@ def test_the_tailnet_name_reaches_the_app_but_not_the_hook_port(ports):
     assert request(hook, "POST", "/pair", headers={"Host": TAILNET_NAME})[0] == 403
 
 
+@pytest.mark.parametrize("headers", [{"Origin": "https://evil.example"}, {"Origin": "null"},
+                                     {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Mode": "no-cors"}])
+def test_the_hook_port_refuses_web_pages(ports, headers):
+    """A page open on the Mac can send a plain-text POST to 127.0.0.1 without asking first. Browsers mark such
+    requests, and the hook scripts' curl never sends these headers, so the hook port refuses all of them."""
+    app, hook = ports
+    assert request(hook, "POST", "/pair", headers=headers)[0] == 403
+    event = json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": SID, "cwd": "/tmp/webshop"})
+    assert request(hook, "POST", "/hook", body=event.encode(), headers={"Content-Type": "text/plain", **headers})[0] == 403
+    assert request(hook, "GET", "/debug", headers=headers)[0] == 404
+    assert all(r["id"] != SID for r in state(app)["sessions"])
+
+
+@pytest.mark.parametrize("ids", [{"session_id": "../../../tmp/x"}, {"session_id": "a/b"},
+                                 {"agent_id": "../agent"}, {"session_id": ["not", "a", "string"]}])
+def test_hook_events_with_unsafe_ids_are_ignored(ports, ids):
+    """Session and agent ids name folders and files, so ids that could reach outside them are never used."""
+    app, hook = ports
+    event = {"hook_event_name": "UserPromptSubmit", "session_id": SID, "cwd": "/tmp/webshop", "prompt": "hi", **ids}
+    assert request(hook, "POST", "/hook", body=event)[0] == 204
+    assert all(r["id"] != event["session_id"] for r in state(app)["sessions"] if isinstance(event["session_id"], str))
+    assert all(r["id"] != SID for r in state(app)["sessions"])
+
+
 @pytest.mark.parametrize(("headers", "what"), [
     ({"Content-Type": "text/plain"}, "a request a plain HTML form could send"),
     ({"Content-Type": "application/x-www-form-urlencoded"}, "a form post"),

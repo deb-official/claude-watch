@@ -516,6 +516,7 @@ def app_version():
 # ---- Conversation history (read from Claude Code's transcript files) -------------------------
 
 UUID_RE = re.compile(r"^[0-9A-Fa-f-]{8,64}$")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # session and agent ids, as Claude Code makes them: they name folders and files
 WORTH_PARSING = re.compile(rb'"role":\s*"(?:user|assistant)"|"queued_command"|'
                            rb'"hook_blocking_error"|"hook_additional_context"')  # cheap check before json.loads
 NOISE_TAGS = re.compile(r"<(system-reminder|ide_[a-z_]+|local-command-[a-z]+|command-message)>.*?</\1>", re.S)
@@ -685,8 +686,8 @@ def user_items(text, images, ts):
 
 def split_phone(x):
     """The messages from the phone in a piece of hook text, each after its "Message from the user..." label."""
-    parts = re.split(re.escape(MSG_PREFIX) + r"[^:\n]*: ", str(x or ""))
-    return [p for p in (re.sub(r"\s*</system-reminder>.*", "", q, flags=re.S).strip() for q in parts[1:]) if p]
+    parts = re.split(re.escape(MSG_PREFIX) + r"[^:\n]{0,200}: ", str(x or ""))
+    return [p for p in (q.split("</system-reminder>", 1)[0].strip() for q in parts[1:]) if p]
 
 
 def phone_text(a):
@@ -1872,6 +1873,17 @@ def host_ok(handler, app):
     return name in ("127.0.0.1", "localhost", "::1") or (app and name.endswith(".ts.net"))
 
 
+def from_browser(handler):
+    """A request that a web page made: browsers send these headers, and the hook scripts' curl never does. The hook
+    port refuses them, so that no page open on this Mac can send it hook events, even ones that need no preflight."""
+    return any(handler.headers.get(h) for h in ("Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode"))
+
+
+def ids_ok(ev):
+    """A hook event's session and agent ids are safe to use in paths."""
+    return all(v is None or (isinstance(v, str) and ID_RE.match(v)) for v in (ev.get("session_id"), ev.get("agent_id")))
+
+
 def drain(handler, limit=65536):
     """Read the body of a request that is refused (up to `limit` bytes), so the client gets the
     answer: closing the connection with its body unread would reset it instead."""
@@ -2049,7 +2061,7 @@ class HookHandler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if not host_ok(self, app=False):
+        if not host_ok(self, app=False) or from_browser(self):
             drain(self)
             self.send_response(403)
             self.end_headers()
@@ -2062,13 +2074,13 @@ class HookHandler(BaseHTTPRequestHandler):
             ppid = int((parse_qs(url.query).get("ppid") or ["0"])[0] or 0) or None
             if url.path == "/pair":  # ./ctl.sh pair: a one-time code for setting up a phone
                 out = {"code": control.new_pairing_code(), "minutes": control.PAIR_TTL // 60}
+            elif not ids_ok(ev := json.loads(raw or b"{}")):
+                log("hook event ignored: a session or agent id of an unexpected form")
             elif url.path == "/decide":  # decide.sh: may wait (hours) for the phone's answer
-                out = decide(json.loads(raw or b"{}"), self.connection, ppid)
+                out = decide(ev, self.connection, ppid)
             elif url.path == "/wake":  # wake.sh: waits (days) in the background for a message from the phone
-                ev = json.loads(raw or b"{}")
                 out = wake(ev, self.connection, ppid)
             else:  # hook.sh: every event; answers only to stop a session or hand it your messages
-                ev = json.loads(raw or b"{}")
                 on_hook(ev, ppid)
                 out = quick_decision(ev)
         except Exception:
@@ -2093,7 +2105,7 @@ class HookHandler(BaseHTTPRequestHandler):
                                                                       "text": out, "at": time.time()})
 
     def do_GET(self):
-        if not host_ok(self, app=False) or urlparse(self.path).path != "/debug":
+        if not host_ok(self, app=False) or from_browser(self) or urlparse(self.path).path != "/debug":
             self.send_response(404)
             self.end_headers()
             return

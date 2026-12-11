@@ -18,7 +18,7 @@ passkey and Face ID, and keeps the second inside your own devices.
 
 | Who | What they can do |
 | :--- | :--- |
-| **A web page open on the Mac**, in any browser | Nothing. Both servers refuse any request that isn't addressed to `127.0.0.1`, `localhost` or `::1`, which defeats DNS rebinding. The app server also accepts names under `ts.net`, which only Tailscale hands out. A request that changes something must be JSON. A browser has to ask before sending that cross-site, and the server never says yes. If the request carries an `Origin`, it must be the app's own. |
+| **A web page open on the Mac**, in any browser | Nothing. Both servers refuse any request that isn't addressed to `127.0.0.1`, `localhost` or `::1`, which defeats DNS rebinding. The app server also accepts names under `ts.net`, which only Tailscale hands out. A request that changes something must be JSON. A browser has to ask before sending that cross-site, and the server never says yes. If the request carries an `Origin`, it must be the app's own. The hook port refuses every request a browser makes (one with an `Origin` or `Sec-Fetch-*` header), even a plain-text POST that needs no preflight. |
 | **Anyone on the internet** | Nothing. Both servers listen on 127.0.0.1 only, and the app is shared through Tailscale Serve, never Funnel. |
 | **A device on your tailnet** | It can **watch**: the session list, conversations, and the files the policy below allows. It can't **act**: every action needs a passkey made on a phone you set up with a code that only the Mac shows. Keep the tailnet to your own devices, or limit who can reach the Mac with Tailscale's access controls. |
 | **Someone holding your unlocked iPhone** | The same as a device on your tailnet. Each action still needs Face ID (user verification is required). |
@@ -29,7 +29,8 @@ passkey and Face ID, and keeps the second inside your own devices.
 ## How it is built
 
 - **Two servers, both on 127.0.0.1.** The app (port 8787) is shared with your devices by `tailscale serve`. The hook port (8788)
-  takes Claude Code's hook events and gives out pairing codes. It is never shared.
+  takes Claude Code's hook events and gives out pairing codes. It is never shared, and it ignores events whose session or agent
+  ids could reach outside their folders.
 - **Answering needs a passkey and Face ID** ([control.py](control.py)):
   - A phone is set up with WebAuthn, which needs a 6-digit code from `./ctl.sh pair`. The code works once, for 10 minutes, and
     allows 5 tries.

@@ -708,6 +708,12 @@ def test_control_phone_messages_in_history():
     a = {"type": "hook_additional_context", "content": [cw.MSG_PREFIX + " while you were working: stop after this"]}
     assert cw.phone_text(a) == "stop after this"
     assert cw.phone_text({"type": "hook_additional_context", "content": ["some other hook's context"]}) == ""
+    tagged = cw.MSG_PREFIX + ": one  </system-reminder> rest\n" + cw.MSG_PREFIX + ": two"
+    assert cw.split_phone(tagged) == ["one", "two"]
+    spaces = cw.MSG_PREFIX + ": x" + " " * 200_000 + "y"  # many spaces and no tag: no backtracking
+    started = time.monotonic()
+    assert cw.split_phone(spaces) == ["x" + " " * 200_000 + "y"]
+    assert time.monotonic() - started < 1, "split_phone must be linear in the text's length"
     line = {"type": "attachment", "timestamp": "2026-11-28T19:00:00Z", "attachment": a}
     assert cw.parse_line(json.dumps(line).encode()) == [
         {"role": "user", "text": "stop after this", "via": "phone", "ts": "2026-11-28T19:00:00Z"}]

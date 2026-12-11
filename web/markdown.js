@@ -631,7 +631,7 @@
         continue;
       }
       // h / w: a bare web address at the start of a word
-      if (!noLinks && (text.startsWith('http', i) || text.startsWith('www.', i)) && !/[\p{L}\p{N}_\/.:@-]/u.test(text[i - 1] || ' ')) {
+      if (!noLinks && (text.startsWith('http', i) || text.startsWith('www.', i)) && !/[\p{L}\p{N}_/.:@-]/u.test(text[i - 1] || ' ')) {
         m = /^(?:https?:\/\/|www\.)[^\s<>]+/.exec(text.slice(i, i + 2048));
         const url = m ? trimUrl(m[0]) : '';
         if (url && /[\p{L}\p{N}]/u.test(url.replace(/^(?:https?:\/\/|www\.)/, ''))) {
@@ -715,7 +715,7 @@
     if (s[j] === '(') {
       j++;
       while (j < s.length && /[ \t\n]/.test(s[j])) j++;
-      let dest = '';
+      let dest;
       if (s[j] === '<') {
         const e = s.indexOf('>', j);
         if (e < 0 || s.slice(j, e).includes('\n')) return null;

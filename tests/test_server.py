@@ -1,15 +1,17 @@
 """Offline tests for Claude Watch: session state, push timing, and Web Push encryption.
-Run: .venv/bin/python test_server.py
+Run: python -m pytest   (or, with nothing but the app's own requirements: .venv/bin/python tests/test_server.py)
 """
 import base64
 import http.server
 import json
 import os
 import socket
+import sys
 import tempfile
 import threading
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # the app's modules sit at the top
 import server as cw
 
 
@@ -251,7 +253,7 @@ def test_model_effort_usage():
             "usage": {"input_tokens": 4, "cache_creation_input_tokens": 0, "cache_read_input_tokens": ctx, "output_tokens": out}}}
 
     path = os.path.join(tempfile.mkdtemp(), "u.jsonl")
-    write = lambda rows: open(path, "a").write("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows))
+    write = lambda rows: _jl(path, rows, mode="a")
     write([reply("m1", 100, 1000), reply("m1", 100, 1000), reply("m1", 100, 1000),   # one reply, three lines
            reply("s1", 999, 5, side=True),                                             # subagent: not counted
            reply("m2", 250, 400_000, effort="high")])
@@ -282,27 +284,25 @@ def test_plan_usage():
             {"kind": "session", "group": "session", "percent": 12, "resets_at": iso(now - 600), "scope": None, "is_active": True},
             {"kind": "weekly_scoped", "group": "weekly", "percent": 0, "resets_at": iso(now + 86400),
              "scope": {"model": {"display_name": "Fable"}}, "is_active": False}]}}}
-    json.dump(saved, open(cw.CLAUDE_JSON, "w"))
+    _dump(cw.CLAUDE_JSON, saved)
     rows = {r["key"]: r for r in cw.plan_usage()}
     assert rows["session"]["label"] == "Current session" and rows["session"]["reset_passed"] is True, rows
     assert rows["weekly:Fable"]["label"] == "Current week (Fable)" and rows["weekly:Fable"]["active"] is False
     assert "never-sent" not in json.dumps(cw.plan_usage()), "nothing else from ~/.claude.json leaks out"
     # A newer live reading from the status line replaces the saved one for the session limit.
-    json.dump({"ts": now - 60, "rate_limits": {"five_hour": {"used_percentage": 3.4, "resets_at": now + 15000}}},
-              open(cw.LIMITS_FILE, "w"))
+    _dump(cw.LIMITS_FILE, {"ts": now - 60, "rate_limits": {"five_hour": {"used_percentage": 3.4, "resets_at": now + 15000}}})
     rows = {r["key"]: r for r in cw.plan_usage()}
     assert rows["session"]["pct"] == 3 and rows["session"]["reset_passed"] is False, rows
     assert [r["key"] for r in cw.plan_usage()] == ["session", "weekly:Fable"]
     # Same window, readings seconds apart: /usage says 4%, the status line says 3% -> show 4%, newest time.
     saved["cachedUsageUtilization"]["fetchedAtMs"] = (now - 63) * 1000
     saved["cachedUsageUtilization"]["utilization"]["limits"][0].update(percent=4, resets_at=iso(now + 15000))
-    json.dump(saved, open(cw.CLAUDE_JSON, "w"))
+    _dump(cw.CLAUDE_JSON, saved)
     os.utime(cw.CLAUDE_JSON, (now + 1, now + 1))  # make sure the new copy is re-read
     rows = {r["key"]: r for r in cw.plan_usage()}
     assert rows["session"]["pct"] == 4 and abs(rows["session"]["as_of"] - (now - 60)) < 1, rows
     # A later status-line reading in the same window that is higher wins.
-    json.dump({"ts": now - 5, "rate_limits": {"five_hour": {"used_percentage": 9.2, "resets_at": now + 15000}}},
-              open(cw.LIMITS_FILE, "w"))
+    _dump(cw.LIMITS_FILE, {"ts": now - 5, "rate_limits": {"five_hour": {"used_percentage": 9.2, "resets_at": now + 15000}}})
     assert {r["key"]: r for r in cw.plan_usage()}["session"]["pct"] == 9
 
 
@@ -358,6 +358,7 @@ def test_web_push_roundtrip():
     payload = {"title": "plant_code needs you", "body": "Permission: Bash: git push", "tag": "s1"}
     res = cw.send_push(payload, subs=[sub])
     srv.shutdown()
+    srv.server_close()
     assert res == [{"ok": True, "status": 201}], res
     plain = http_ece.decrypt(got["body"], private_key=phone_key, auth_secret=auth, version="aes128gcm")
     assert json.loads(plain) == payload
@@ -804,9 +805,19 @@ def test_control_passkeys():
         c._cfg["mtime"] = None
 
 
-def _jl(path, rows):
-    with open(path, "w") as fh:
+def _jl(path, rows, mode="w"):
+    with open(path, mode) as fh:
         fh.write("".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows))
+
+
+def _dump(path, obj):
+    with open(path, "w") as fh:
+        json.dump(obj, fh)
+
+
+def _read(path):
+    with open(path) as fh:
+        return fh.read()
 
 
 def test_files_access():
@@ -866,8 +877,8 @@ def test_files_access():
         refused("docs/missing.md", 404)
         refused(out + "/b.md", 403)
         refused(out + "/note.md", 403)
-        f.grant_links("s", proj + "/docs/a.md", open(proj + "/docs/a.md").read())  # a.md was opened
-        f.grant_links("s", out + "/d.md", open(out + "/d.md").read())              # and d.md
+        f.grant_links("s", proj + "/docs/a.md", _read(proj + "/docs/a.md"))  # a.md was opened
+        f.grant_links("s", out + "/d.md", _read(out + "/d.md"))              # and d.md
         assert kind(out + "/b.md") == "md" and kind(out + "/note.md") == "md", "files they link to open next"
         refused(out + "/c.md", 403)
         assert {e["name"] for e in f.conversation_files(refs, proj)} == {"d.md", "e.pdf"}

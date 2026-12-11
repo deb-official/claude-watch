@@ -126,7 +126,7 @@ def tool_keys(ev):
         blob = json.dumps(ev.get("tool_input"), sort_keys=True, default=str)
     except Exception:
         blob = str(ev.get("tool_input"))
-    keys.add("h:" + hashlib.sha1(((ev.get("tool_name") or "") + "\0" + blob).encode()).hexdigest()[:16])
+    keys.add("h:" + hashlib.sha1(((ev.get("tool_name") or "") + "\0" + blob).encode(), usedforsecurity=False).hexdigest()[:16])
     return keys
 
 
@@ -857,7 +857,7 @@ def note_inflight(sid, ev, t):
 def session_refs(sid, tpath):
     """The files a session and its agents used or mentioned."""
     extra = [m["file"] for m in agents.metas(tpath, sid).values() if os.path.isfile(m["file"])]
-    return files.merged_refs([tpath] + extra)
+    return files.merged_refs([tpath, *extra])
 
 
 def session_cwd(sid):
@@ -956,12 +956,12 @@ def _epoch(v):
         return None
 
 
-def _limit_label(l):
-    kind = l.get("kind") or ""
-    model = (((l.get("scope") or {}).get("model") or {}).get("display_name")) or ""
+def _limit_label(lim):
+    kind = lim.get("kind") or ""
+    model = (((lim.get("scope") or {}).get("model") or {}).get("display_name")) or ""
     if kind == "session":
         return "session", "Current session"
-    if kind in ("weekly", "weekly_all") or (l.get("group") == "weekly" and not model):
+    if kind in ("weekly", "weekly_all") or (lim.get("group") == "weekly" and not model):
         return "weekly", "Current week (all models)"
     if model:
         return "weekly:" + model, f"Current week ({model})"
@@ -975,6 +975,7 @@ def _limit_label(l):
 
 REFRESH_DIR = os.path.join(ROOT, "refresher")
 REFRESH_TMUX = "claude-watch-usage"
+USAGE_REFRESH = os.environ.get("CW_USAGE_REFRESH", "1") != "0"  # CW_USAGE_REFRESH=0: never start Claude Code for this
 _refresh = {"running": False, "last": 0.0, "lock": threading.Lock()}
 
 
@@ -997,7 +998,7 @@ def _saved_fetched_at():
 def request_usage_refresh(min_gap):
     """Start a background refresh unless one ran within `min_gap` seconds. True if started."""
     with _refresh["lock"]:
-        if _refresh["running"] or time.time() - _refresh["last"] < min_gap:
+        if not USAGE_REFRESH or _refresh["running"] or time.time() - _refresh["last"] < min_gap:
             return False
         _refresh.update(running=True, last=time.time())
     threading.Thread(target=_refresh_usage, daemon=True).start()
@@ -1068,12 +1069,12 @@ def plan_usage():
         pass  # mid-write or unreadable: keep the last good copy
     saved = _saved_usage["value"] or {}
     as_of = (saved.get("fetchedAtMs") or 0) / 1000
-    for l in (saved.get("utilization") or {}).get("limits") or []:
-        if not isinstance(l, dict) or l.get("percent") is None:
+    for lim in (saved.get("utilization") or {}).get("limits") or []:
+        if not isinstance(lim, dict) or lim.get("percent") is None:
             continue
-        key, label = _limit_label(l)
-        rows[key] = {"key": key, "label": label, "pct": round(l["percent"]), "resets_at": _epoch(l.get("resets_at")),
-                     "as_of": as_of, "active": l.get("is_active") is not False}
+        key, label = _limit_label(lim)
+        rows[key] = {"key": key, "label": label, "pct": round(lim["percent"]), "resets_at": _epoch(lim.get("resets_at")),
+                     "as_of": as_of, "active": lim.get("is_active") is not False}
     try:
         with open(LIMITS_FILE) as fh:
             live = json.load(fh)
@@ -1870,6 +1871,17 @@ def host_ok(handler, app):
     return name in ("127.0.0.1", "localhost", "::1") or (app and name.endswith(".ts.net"))
 
 
+def drain(handler, limit=65536):
+    """Read the body of a request that is refused (up to `limit` bytes), so the client gets the
+    answer: closing the connection with its body unread would reset it instead."""
+    try:
+        n = int(handler.headers.get("Content-Length") or 0)
+        if 0 < n <= limit:
+            handler.rfile.read(n)
+    except (ValueError, OSError):
+        pass
+
+
 class AppHandler(BaseHTTPRequestHandler):
     server_version = "ClaudeWatch"
     sys_version = ""
@@ -1985,6 +1997,7 @@ class AppHandler(BaseHTTPRequestHandler):
         host = self.headers.get("Host", "")
         if not host_ok(self, app=True) or not (self.headers.get("Content-Type", "").startswith("application/json")
                 and (not origin or urlparse(origin).netloc == host)):
+            drain(self)
             return self.send_json({"error": "forbidden"}, 403)
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -2036,6 +2049,7 @@ class HookHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not host_ok(self, app=False):
+            drain(self)
             self.send_response(403)
             self.end_headers()
             return

@@ -328,7 +328,7 @@ def task_output(tpath, sid, task_id, limit=48 * 1024):
     if not TASK_ID.match(task_id or "") or task_id not in st["tasks"]:
         return None
     f = os.path.join(st["out_dir"] or default_out_dir(tpath, sid), task_id + ".output")
-    if not os.path.basename(os.path.dirname(f)) == "tasks" or not os.path.isfile(f):
+    if os.path.basename(os.path.dirname(f)) != "tasks" or not os.path.isfile(f):
         return ""
     with open(f, "rb") as fh:
         size = os.path.getsize(f)

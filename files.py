@@ -43,8 +43,8 @@ for _kind, _exts in (("md", "md markdown mdown mkd mkdn"),
                               "patch gradle properties srt vtt rst adoc org mdx")):
     for _e in _exts.split():
         KIND["." + _e] = _kind
-NAMES = {n: "text" for n in ("makefile", "dockerfile", "license", "readme", "changelog", "notice",
-                             "procfile", "gemfile", "rakefile", "justfile", "copying", "authors")}
+NAMES = dict.fromkeys(("makefile", "dockerfile", "license", "readme", "changelog", "notice",
+                       "procfile", "gemfile", "rakefile", "justfile", "copying", "authors"), "text")
 TEXT_KINDS = {"md", "text", "csv", "html"}
 DOC_KINDS = {"md", "pdf", "csv", "html", "doc", "office"}  # what "Recently changed in this folder" lists
 MIME = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -310,7 +310,7 @@ def check(sid, raw, refs, cwd):
     try:
         st = os.stat(real)
     except OSError:
-        raise Refused("This file isn't there anymore.", 404)
+        raise Refused("This file isn't there anymore.", 404) from None
     if not stat.S_ISREG(st.st_mode):
         raise Refused("That isn't a file.", 404)
     if st.st_size > (TEXT_MAX if kind in TEXT_KINDS else FILE_MAX):
@@ -408,7 +408,7 @@ PDF_SLOTS = threading.BoundedSemaphore(3)
 
 
 def _pdf_dir(real, st):
-    key = hashlib.sha1(f"{real}\0{version(st)}".encode()).hexdigest()[:24]
+    key = hashlib.sha1(f"{real}\0{version(st)}".encode(), usedforsecurity=False).hexdigest()[:24]
     return os.path.join(CACHE, "pdf", key)
 
 

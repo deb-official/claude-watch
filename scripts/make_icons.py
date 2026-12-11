@@ -1,4 +1,7 @@
-"""Draw the Claude Watch home-screen icon: a terminal prompt with a notification dot."""
+"""Draw the Claude Watch home-screen icon: a terminal prompt with a notification dot.
+
+Usage: python scripts/make_icons.py      (needs Pillow; writes web/icon-180.png, icon-192.png and icon-512.png)
+"""
 import os
 
 from PIL import Image, ImageDraw
@@ -17,7 +20,7 @@ r = S * 0.095
 cx, cy = S * 0.74, S * 0.30
 d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=DOT)
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 for size in (180, 192, 512):
     img.resize((size, size), Image.LANCZOS).save(os.path.join(out, f"icon-{size}.png"), optimize=True)
 print("icons written to", out)

@@ -6,6 +6,8 @@ in=$(cat)
 dir="$HOME/claude-watch/data"
 if printf '%s' "$in" | /usr/bin/jq -e '.rate_limits | type == "object" and length > 0' >/dev/null 2>&1; then
   tmp="$dir/limits.$$.tmp"
+  # Write to a temporary file, then move it into place; if either step fails, remove the temporary file.
+  # shellcheck disable=SC2015
   printf '%s' "$in" | /usr/bin/jq -c --argjson ts "$(date +%s)" \
     '{ts: $ts, session_id: .session_id, rate_limits: .rate_limits}' > "$tmp" 2>/dev/null \
     && mv -f "$tmp" "$dir/limits.json" || rm -f "$tmp"

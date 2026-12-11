@@ -150,9 +150,13 @@ def begin_setup(code):
     """Step 1 of setting up a phone: check the code from the Mac, return the passkey options."""
     from webauthn import generate_registration_options, options_to_json
     from webauthn.helpers import base64url_to_bytes
-    from webauthn.helpers.structs import (AuthenticatorAttachment, AuthenticatorSelectionCriteria,
-                                          PublicKeyCredentialDescriptor, ResidentKeyRequirement,
-                                          UserVerificationRequirement)
+    from webauthn.helpers.structs import (
+        AuthenticatorAttachment,
+        AuthenticatorSelectionCriteria,
+        PublicKeyCredentialDescriptor,
+        ResidentKeyRequirement,
+        UserVerificationRequirement,
+    )
     rp = rp_id()
     if not rp:
         raise Refused("The Mac doesn't know its Tailscale name. Is Tailscale running?")
@@ -188,7 +192,7 @@ def finish_setup(token, credential, name):
                                          require_user_verification=True)
     except Exception as e:
         audit("pairing refused", reason=str(e)[:200])
-        raise Refused("The passkey didn't check out. Start again.")
+        raise Refused("The passkey didn't check out. Start again.") from None
     key = {"id": bytes_to_base64url(v.credential_id),
            "public_key": bytes_to_base64url(v.credential_public_key),
            "sign_count": v.sign_count,
@@ -243,7 +247,7 @@ def verify(cid, credential):
                                            require_user_verification=True)
     except Exception as e:
         audit("action refused", device=key.get("name"), reason=str(e)[:200])
-        raise Refused("Face ID confirmation didn't check out. Try again.")
+        raise Refused("Face ID confirmation didn't check out. Try again.") from None
     with _lock:
         keys = passkeys()
         for k in keys:

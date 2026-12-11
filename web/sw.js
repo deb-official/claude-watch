@@ -53,7 +53,7 @@ self.addEventListener('fetch', (e) => {
 });
 
 self.addEventListener('push', (e) => {
-  let d = {};
+  let d;
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
   const jobs = [self.registration.showNotification(d.title || 'Claude Watch', {
     body: d.body || '',

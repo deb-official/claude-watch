@@ -26,6 +26,7 @@ import re
 import secrets
 import select
 import socket
+import socketserver
 import subprocess
 import threading
 import time
@@ -2111,9 +2112,18 @@ class HookHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        """Bind without HTTPServer's reverse DNS lookup of 127.0.0.1 (socket.getfqdn), which nothing here uses
+        and which can stall for many seconds when DNS is slow or the Mac is offline at login."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def serve(port, handler):
-    srv = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    srv.daemon_threads = True
+    srv = Server(("127.0.0.1", port), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
